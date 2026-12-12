@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var results: TextView
+    private var phoneBVisible = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,8 +33,12 @@ class MainActivity : Activity() {
             setPadding(28, 32, 28, 24)
         }
         setContentView(root)
-        handleIncomingLink(intent)
-        showHome()
+        if (intent?.data != null) handleIncomingLink(intent) else showHome()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (phoneBVisible && ::status.isInitialized) refreshPermissionStatus()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -63,6 +68,7 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
+        phoneBVisible = false
         root.removeAllViews()
         root.addView(heading("PHANTOM VAULT"))
         root.addView(TextView(this).apply {
@@ -110,10 +116,11 @@ class MainActivity : Activity() {
     }
 
     private fun showPhoneB(inviteCode: String) {
+        phoneBVisible = true
         root.removeAllViews()
         root.addView(heading("PHONE B — SOURCE"))
         root.addView(TextView(this).apply {
-            text = "Open an invitation from Phone A. Then grant file access and scan this phone."
+            text = "This scanner checks accessible shared files on this phone. File access is requested before scanning. No files are transferred in this prototype."
             textSize = 15f
             setPadding(0, 4, 0, 16)
         })
@@ -134,8 +141,8 @@ class MainActivity : Activity() {
             status.text = if (code.isBlank()) "Enter the invitation code from Phone A."
             else "Code entered: $code\nThe real device pairing/transfer service is the next development step."
         })
-        root.addView(button("GRANT FILE ACCESS") { openPermissionSettings() })
-        root.addView(button("SCAN THIS PHONE") { scanFiles() })
+        root.addView(button("OLD PHOTOS SCANNER") { startScanAfterPermissionCheck() })
+        root.addView(button("OPEN PERMISSION SETTINGS") { openPermissionSettings() })
         results = TextView(this).apply { textSize = 12f; setPadding(0, 12, 0, 12) }
         val scroll = ScrollView(this).apply { addView(results) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -147,10 +154,20 @@ class MainActivity : Activity() {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
 
     private fun refreshPermissionStatus() {
-        if (::status.isInitialized) status.append(
-            if (hasFileAccess()) "\n\nStorage access: granted."
-            else "\n\nStorage access: not granted."
-        )
+        if (::status.isInitialized) status.text = if (hasFileAccess()) {
+            "Storage permission: READY.\nTap OLD PHOTOS SCANNER to begin."
+        } else {
+            "Storage permission: NOT GRANTED.\nTap OLD PHOTOS SCANNER for guided permission setup."
+        }
+    }
+
+    private fun startScanAfterPermissionCheck() {
+        if (hasFileAccess()) {
+            scanFiles()
+        } else {
+            status.text = "Permission is required before scanning. On the Android settings screen, enable Allow access to manage all files for PHANTOM VAULT. Then return here and tap OLD PHOTOS SCANNER again."
+            openPermissionSettings()
+        }
     }
 
     private fun openPermissionSettings() {
@@ -165,8 +182,7 @@ class MainActivity : Activity() {
 
     private fun scanFiles() {
         if (!hasFileAccess()) {
-            Toast.makeText(this, "Grant storage access first.", Toast.LENGTH_LONG).show()
-            openPermissionSettings()
+            status.text = "Storage permission is not enabled yet. Tap OLD PHOTOS SCANNER to open the permission setup."
             return
         }
         status.text = "Scanning shared storage…"
